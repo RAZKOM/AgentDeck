@@ -59,6 +59,10 @@ export function readRegistryFromCli() {
 }
 
 const keyFor = (pid, sessionId) => (pid ? `${AGENT}:${pid}` : `${AGENT}:${sessionId}`);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Detail text of a "busy" session whose turn ended while work it started is still running. */
+export const BACKGROUND = 'background';
 
 function waitingDetail(entry) {
   return entry.waitingFor ? String(entry.waitingFor) : 'input needed';
@@ -78,6 +82,7 @@ export class ClaudeAdapter {
     this.watcher = null;
     this.cliFallback = false;
     this.ackOnFocus = true;
+    this.waitForBackground = true; // a turn that ends with background work running is not "done"
   }
 
   start() {
@@ -152,17 +157,52 @@ export class ClaudeAdapter {
       // but do not claim something "just finished".
       if (entry.status === 'busy') this.store.setState(key, 'busy', { at });
       else if (entry.status === 'waiting') this.store.setState(key, 'attention', { detail: waitingDetail(entry), at });
+      else if (entry.status === 'shell' && this.waitForBackground) this.store.setState(key, 'busy', { detail: BACKGROUND, at });
       return;
     }
     // Ignore registry news that is older than what a hook already told us.
     if (at < (this.hookAt.get(key) || 0) - 500) return;
+    const active = session.state === 'busy' || session.state === 'attention';
     if (entry.status === 'busy') {
       this.store.setState(key, 'busy', { at });
     } else if (entry.status === 'waiting') {
       this.store.setState(key, 'attention', { detail: waitingDetail(entry), at });
+    } else if (entry.status === 'shell') {
+      // The turn ended, but background commands it started are still running.
+      if (this.waitForBackground) this.store.setState(key, 'busy', { detail: BACKGROUND, at });
+      else if (active) this.finish(key, at);
     } else if (entry.status === 'idle') {
-      if (session.state === 'busy' || session.state === 'attention') this.finish(key, at);
+      if (active) this.finish(key, at);
     }
+  }
+
+  /** What Claude Code itself says the session is doing right now, or null when it does not say. */
+  registryStatus(session) {
+    if (!session || !session.pid) return null;
+    const entry = readJson(path.join(sessionsDir(), `${session.pid}.json`));
+    return entry && entry.pid === session.pid && typeof entry.status === 'string' ? entry.status : null;
+  }
+
+  /**
+   * The main conversation stopped. That only means "done" when nothing is left
+   * running: a turn that ends while subagents or background commands are still
+   * going picks itself up again when they report back, and would otherwise
+   * flash "done" once per subagent. Claude Code's session list tells the cases
+   * apart: "idle" when the session is finished, still "busy" (subagents) or
+   * "shell" (background commands) while work is outstanding.
+   */
+  async turnEnded(key, at) {
+    const pending = (status) => status === 'busy' || status === 'shell';
+    let status = this.waitForBackground ? this.registryStatus(this.store.get(key)) : null;
+    if (status === 'busy') {
+      // The list may simply not have caught up with the end of the turn yet.
+      await sleep(400);
+      if (this.hookAt.get(key) !== at) return; // something newer happened meanwhile
+      status = this.registryStatus(this.store.get(key));
+    }
+    if (!this.store.get(key)) return;
+    if (pending(status)) this.store.setState(key, 'busy', { detail: BACKGROUND, at });
+    else await this.finish(key, at);
   }
 
   reapDead() {
@@ -264,14 +304,14 @@ export class ClaudeAdapter {
         } else if (type === 'idle_prompt') {
           if (session.state === 'busy') {
             mark();
-            await this.finish(key, now);
+            await this.turnEnded(key, now);
           }
         }
         break;
       }
       case 'Stop':
         mark();
-        await this.finish(key, now);
+        await this.turnEnded(key, now);
         break;
       case 'StopFailure':
         mark();

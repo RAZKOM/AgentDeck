@@ -30,6 +30,8 @@
     <h2>Attention</h2>
     <label><input type="checkbox" data-setting="flashOnDone" /> Flash when an agent finishes its turn</label>
     <div class="hint">Off: only flash when an agent is blocked on a question or permission.</div>
+    <label><input type="checkbox" data-setting="waitForBackground" /> Wait for subagents and background commands</label>
+    <div class="hint">A turn that ends while they are still running shows BACKGROUND, and counts as finished once they are done. Off: every turn end counts as finished.</div>
     <label><input type="checkbox" data-setting="ackOnFocus" /> Stop flashing once I'm looking at its terminal</label>
     <div class="row">
       <span>Flash speed</span>
@@ -58,7 +60,7 @@
     <ul id="sessions"><li><span>…</span></li></ul>
 
     <script>
-      const DEFAULTS = { flashOnDone: true, flashHz: 2, animateBusy: true, emptyStyle: 'outline', ackOnFocus: true, manageHooks: true };
+      const DEFAULTS = { flashOnDone: true, waitForBackground: true, flashHz: 2, animateBusy: true, emptyStyle: 'outline', ackOnFocus: true, manageHooks: true };
       let socket, uuid, context, settings = { ...DEFAULTS };
 
       function show() {

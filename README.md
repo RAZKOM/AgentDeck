@@ -96,6 +96,7 @@ Agent Slot key, any "Agents" page that setup created, the plugin, and
 |---|---|
 | Dark, `IDLE` | Waiting for your next message. Nothing new to see |
 | Blue, `WORKING` | The agent is busy |
+| Blue, `BACKGROUND` | The turn ended, but subagents or background commands it started are still running. It turns to `DONE` when they have finished |
 | Flashing amber, `PERMISSION` or `QUESTION` | Blocked until you answer |
 | Flashing green, `DONE` | Finished a turn you have not looked at yet |
 | Flashing red, `ERROR` | The turn ended with an error |
@@ -105,8 +106,10 @@ Agent Slot key, any "Agents" page that setup created, the plugin, and
 Each key shows the project folder and, under it, the session's name.
 
 Open any Agent Slot in the Stream Deck app to change how it behaves: whether a
-finished turn flashes, the flash speed, whether looking at the terminal counts
-as "seen", whether working keys animate, and how empty slots look.
+finished turn flashes, whether a turn that left subagents or background
+commands running counts as finished, the flash speed, whether looking at the
+terminal counts as "seen", whether working keys animate, and how empty slots
+look.
 
 ## Other agents
 

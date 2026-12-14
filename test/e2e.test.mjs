@@ -123,6 +123,42 @@ test('agent deck plugin', async (t) => {
     assert.match(sd.text('A'), /IDLE/);
   });
 
+  await t.test('a turn that ends with background work still running is not done', async () => {
+    // Claude Code's session list keeps saying "busy" while subagents run after the
+    // turn, says "shell" for background commands, and "idle" once nothing is left.
+    const { sessions } = JSON.parse((await hook(['status'])).out);
+    const pid = sessions.find((s) => s.agent === 'claude').pid || process.pid;
+    const file = path.join(env.CLAUDE_CONFIG_DIR, 'sessions', `${pid}.json`);
+    const registry = (status) =>
+      fs.writeFileSync(file, JSON.stringify({ pid, sessionId: 'sess-1', kind: 'interactive', cwd: 'C:\\work\\MyProject', status, statusUpdatedAt: Date.now() }));
+    const doneSince = (from) => sd.imageLog.slice(from).some((e) => e.context === 'A' && />DONE</.test(e.svg));
+
+    registry('busy');
+    await claudeHook('UserPromptSubmit', { prompt: 'run the checks with subagents' });
+    await sd.until(() => /WORKING/.test(sd.text('A')), 'working');
+    const from = sd.imageLog.length;
+
+    await claudeHook('Stop', {}); // the coordinator pauses; a subagent is still going
+    await sd.until(() => /BACKGROUND/.test(sd.text('A')), 'waiting on a subagent');
+    assert.equal(sd.background('A'), '#0f1f3a', 'same colour as working');
+
+    await claudeHook('PostToolUse', { tool_name: 'Bash' }); // the subagent reported back
+    await sd.until(() => /WORKING/.test(sd.text('A')), 'working again');
+
+    registry('shell'); // the turn ends again, this time with a background command running
+    await claudeHook('Stop', {});
+    await sd.until(() => /BACKGROUND/.test(sd.text('A')), 'waiting on a background command');
+    await sleep(700);
+    assert.match(sd.text('A'), /BACKGROUND/);
+    assert.equal(doneSince(from), false, 'never showed DONE while work was outstanding');
+
+    registry('idle'); // nothing left running
+    await sd.until(() => /DONE/.test(sd.text('A')), 'done once the background work finished');
+    sd.press('A');
+    await sd.until(() => /IDLE/.test(sd.text('A')), 'idle after press');
+    fs.rmSync(file);
+  });
+
   await t.test('other agents get buttons through the generic API', async () => {
     assert.equal((await hook(['notify', 'start', '--agent', 'aider', '--id', 'x1', '--title', 'refactor db', '--cwd', '/home/me/api'])).code, 0);
     await sd.until(() => /AIDER/.test(sd.text('B')), 'second session on key B');

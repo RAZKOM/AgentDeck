@@ -6,7 +6,8 @@ import { EventEmitter } from 'node:events';
 /**
  * States:
  *   idle       waiting for a prompt, nothing new to look at
- *   busy       working
+ *   busy       working (detail "background": the turn ended, but subagents or
+ *              background commands it started are still running)
  *   attention  blocked on the user (permission prompt, question, dialog)
  *   done       finished a turn the user has not looked at yet
  *   error      the turn ended in an error
@@ -113,8 +114,9 @@ export class SessionStore extends EventEmitter {
       flash !== undefined ? flash : state === 'attention' || state === 'error' || (state === 'done' && this.flashOnDone);
     if (s.state === state) {
       // Same state again (e.g. a second notification for the same prompt): keep the
-      // user's acknowledgement, just refresh the detail text.
-      if (detail && detail !== s.detail) {
+      // user's acknowledgement, just refresh the detail text. Only "busy" drops a
+      // detail it no longer has (waiting on background work -> working again).
+      if (detail !== s.detail && (detail || state === 'busy')) {
         s.detail = detail;
         this.emit('change');
         return true;

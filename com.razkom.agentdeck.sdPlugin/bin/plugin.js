@@ -17,6 +17,7 @@ const SHELLS = /^(cmd|powershell|pwsh|bash|sh|zsh|fish|dash|env|conhost|wsl|winp
 
 const DEFAULTS = {
   flashOnDone: true, // flash when an agent finishes a turn, not only when it is blocked
+  waitForBackground: true, // a turn that ends with subagents or background commands running is not done yet
   flashHz: 2,
   animateBusy: true,
   emptyStyle: 'outline', // or 'blank'
@@ -63,6 +64,7 @@ function applySettings(incoming = {}) {
   for (const key of Object.keys(DEFAULTS)) if (incoming[key] !== undefined) settings[key] = incoming[key];
   store.flashOnDone = Boolean(settings.flashOnDone);
   claude.ackOnFocus = Boolean(settings.ackOnFocus);
+  claude.waitForBackground = Boolean(settings.waitForBackground);
   board.setOptions({ flashHz: settings.flashHz, animateBusy: settings.animateBusy, emptyStyle: settings.emptyStyle });
   if (!hooksChecked) {
     hooksChecked = true;

@@ -143,7 +143,7 @@ export class Board {
         let markup;
         if (cell.kind === 'session') {
           const s = cell.session;
-          if (s.flash || (s.state === 'busy' && this.options.animateBusy)) animating = true;
+          if (s.flash || (s.state === 'busy' && s.detail !== 'background' && this.options.animateBusy)) animating = true;
           markup = renderSession(s, {
             project: projectName(s.cwd) || s.title || s.agent,
             flashOn: this.flashOn,

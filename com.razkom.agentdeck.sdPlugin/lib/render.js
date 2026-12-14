@@ -109,8 +109,12 @@ export function renderSession(session, { project, flashOn = false, frame = 0, ba
   const head = fit(name, 128, 27, 19);
   const sub = wrap(subtitleFor(session, name), 17, 130, 2);
 
+  // The turn is over but subagents or background commands are still running:
+  // same colour as working, without the moving dots.
+  const background = session.state === 'busy' && session.detail === 'background';
   let label = base.label;
-  if (session.state === 'attention' && /permission/i.test(session.detail)) label = 'PERMISSION';
+  if (background) label = 'BACKGROUND';
+  else if (session.state === 'attention' && /permission/i.test(session.detail)) label = 'PERMISSION';
   else if (session.state === 'attention' && /question|input|dialog/i.test(session.detail)) label = 'QUESTION';
 
   let body = `<rect width="${SIZE}" height="${SIZE}" rx="18" fill="${c.bg}"/>`;
@@ -124,7 +128,7 @@ export function renderSession(session, { project, flashOn = false, frame = 0, ba
   });
   // Status band.
   body += `<rect x="0" y="110" width="${SIZE}" height="34" fill="${c.band}"/>`;
-  if (session.state === 'busy') {
+  if (session.state === 'busy' && !background) {
     body += text(60, 133, 15, c.labelFg, label, { weight: 'bold' });
     for (let i = 0; i < 3; i++) {
       const lit = frame % 3 === i;
