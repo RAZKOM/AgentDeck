@@ -153,7 +153,11 @@ the after-tool ones only because they are what clears a permission prompt.
 built from their official hook documentation and source code (checked
 2026-12-14) and are covered by automated tests that replay the documented
 payloads against a mock Stream Deck. They have not yet been run against the
-real agents. Reports welcome.
+real agents. If you use one of them, please
+[open an issue](https://github.com/RAZKOM/AgentDeck/issues) saying whether it
+worked, or send a pull request with a fix. The plugin log
+(`~/.agentdeck/plugin.log`, with `AGENTDECK_DEBUG=1` set for the Stream Deck
+app) shows every event that arrived.
 
 Compared with Claude Code, these agents keep no session list that Agent Deck
 can read, so:
@@ -177,7 +181,9 @@ CLI and Cursor's agent read `~/.claude/settings.json`, and Copilot CLI reads a
 repository's `.claude/settings.json`. Agent Deck's Claude Code hook ignores
 their calls. It tells them apart by Claude Code's `CLAUDE_CODE_SESSION_ID`
 variable, the other agent's own variables and payload fields, and the process
-that ran the hook. Those agents do not get keys of their own yet.
+that ran the hook. Those agents do not get keys of their own yet, and this
+filtering has not been tested with them either. Issues and pull requests are
+welcome here too.
 
 Anything else can report through the bundled `hook.js`, which lives in the
 installed plugin folder
