@@ -1,0 +1,16 @@
+{
+  "name": "agentdeck",
+  "version": "0.1.0",
+  "description": "Stream Deck buttons for running coding agents (Claude Code and others)",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "uninstall": "node scripts/uninstall.mjs",
+    "test": "node --test test/e2e.test.mjs test/layout.test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

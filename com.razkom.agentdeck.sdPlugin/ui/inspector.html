@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Agent Deck</title>
+    <style>
+      :root { color-scheme: dark; }
+      body { margin: 0; padding: 10px 14px 16px; background: #2d2d2d; color: #d8d8d8; font: 12px/1.45 -apple-system, "Segoe UI", sans-serif; }
+      h2 { margin: 14px 0 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #9a9a9a; }
+      label { display: flex; align-items: center; gap: 8px; padding: 4px 0; cursor: pointer; }
+      input[type="checkbox"] { width: 14px; height: 14px; margin: 0; accent-color: #2f6fde; }
+      select { background: #3d3d3d; color: #d8d8d8; border: 1px solid #555; border-radius: 3px; padding: 3px 6px; font: inherit; }
+      .row { display: flex; align-items: center; justify-content: space-between; padding: 4px 0; }
+      .hint { color: #9a9a9a; margin: 2px 0 0 22px; }
+      ul { list-style: none; margin: 0; padding: 0; }
+      li { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; border-bottom: 1px solid #3a3a3a; }
+      li span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .state { text-transform: uppercase; font-size: 10px; font-weight: 600; letter-spacing: 0.05em; }
+      .busy { color: #6ea0f5; } .attention { color: #ffb020; } .done { color: #22c55e; } .error { color: #ef4444; } .idle { color: #9a9a9a; }
+      .ok { color: #22c55e; } .warn { color: #ffb020; }
+      p { margin: 6px 0; color: #9a9a9a; }
+    </style>
+  </head>
+  <body>
+    <p>
+      This key shows one running agent session. It stays empty until a session starts, flashes when the agent
+      needs you, and brings its terminal to the front when pressed. These settings apply to every Agent Slot.
+    </p>
+
+    <h2>Attention</h2>
+    <label><input type="checkbox" data-setting="flashOnDone" /> Flash when an agent finishes its turn</label>
+    <div class="hint">Off: only flash when an agent is blocked on a question or permission.</div>
+    <label><input type="checkbox" data-setting="ackOnFocus" /> Stop flashing once I'm looking at its terminal</label>
+    <div class="row">
+      <span>Flash speed</span>
+      <select data-setting="flashHz">
+        <option value="1">Slow</option>
+        <option value="2">Normal</option>
+        <option value="3.5">Fast</option>
+      </select>
+    </div>
+
+    <h2>Appearance</h2>
+    <label><input type="checkbox" data-setting="animateBusy" /> Animate keys while an agent is working</label>
+    <div class="row">
+      <span>Empty slots</span>
+      <select data-setting="emptyStyle">
+        <option value="outline">Faint outline</option>
+        <option value="blank">Completely dark</option>
+      </select>
+    </div>
+
+    <h2>Claude Code</h2>
+    <label><input type="checkbox" data-setting="manageHooks" /> Keep the Claude Code hooks installed</label>
+    <div class="row"><span>Hooks</span><span id="hooks">…</span></div>
+
+    <h2>Sessions right now</h2>
+    <ul id="sessions"><li><span>…</span></li></ul>
+
+    <script>
+      const DEFAULTS = { flashOnDone: true, flashHz: 2, animateBusy: true, emptyStyle: 'outline', ackOnFocus: true, manageHooks: true };
+      let socket, uuid, context, settings = { ...DEFAULTS };
+
+      function show() {
+        for (const el of document.querySelectorAll('[data-setting]')) {
+          const value = settings[el.dataset.setting];
+          if (el.type === 'checkbox') el.checked = Boolean(value);
+          else el.value = String(value);
+        }
+      }
+      function save() {
+        for (const el of document.querySelectorAll('[data-setting]')) {
+          const key = el.dataset.setting;
+          settings[key] = el.type === 'checkbox' ? el.checked : key === 'flashHz' ? Number(el.value) : el.value;
+        }
+        socket.send(JSON.stringify({ event: 'setGlobalSettings', context: uuid, payload: settings }));
+      }
+      function askStatus() {
+        if (socket && socket.readyState === 1 && context) {
+          socket.send(JSON.stringify({ event: 'sendToPlugin', context, action: 'com.razkom.agentdeck.slot', payload: { type: 'status' } }));
+        }
+      }
+      function showStatus(status) {
+        const hooks = document.getElementById('hooks');
+        hooks.textContent = status.hooks ? 'installed' : 'not installed';
+        hooks.className = status.hooks ? 'ok' : 'warn';
+        const list = document.getElementById('sessions');
+        list.textContent = '';
+        if (!status.sessions.length) {
+          const li = document.createElement('li');
+          li.textContent = 'No agent sessions are running.';
+          list.append(li);
+        }
+        for (const s of status.sessions) {
+          const li = document.createElement('li');
+          const name = document.createElement('span');
+          name.textContent = `${s.agent}: ${s.name || ''}`;
+          const state = document.createElement('span');
+          state.textContent = s.state;
+          state.className = `state ${s.state}`;
+          li.append(name, state);
+          list.append(li);
+        }
+      }
+
+      // Called by Stream Deck when the panel opens.
+      window.connectElgatoStreamDeckSocket = (port, inUUID, registerEvent, info, actionInfo) => {
+        uuid = inUUID;
+        try { context = JSON.parse(actionInfo).context; } catch { context = inUUID; }
+        socket = new WebSocket(`ws://127.0.0.1:${port}`);
+        socket.onopen = () => {
+          socket.send(JSON.stringify({ event: registerEvent, uuid }));
+          socket.send(JSON.stringify({ event: 'getGlobalSettings', context: uuid }));
+          askStatus();
+          setInterval(askStatus, 2000);
+        };
+        socket.onmessage = (message) => {
+          const data = JSON.parse(message.data);
+          if (data.event === 'didReceiveGlobalSettings') {
+            settings = { ...DEFAULTS, ...(data.payload.settings || {}) };
+            show();
+          } else if (data.event === 'sendToPropertyInspector' && data.payload && data.payload.type === 'status') {
+            showStatus(data.payload);
+          }
+        };
+      };
+      for (const el of document.querySelectorAll('[data-setting]')) el.addEventListener('change', save);
+      show();
+    </script>
+  </body>
+</html>

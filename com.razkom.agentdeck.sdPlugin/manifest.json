@@ -1,0 +1,33 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "Name": "Agent Deck",
+  "Version": "0.1.0.0",
+  "Author": "RAZKOM",
+  "UUID": "com.razkom.agentdeck",
+  "Description": "A live button for every running coding agent. Claude Code sessions appear on free keys as they start, flash when they need you, and bring their terminal to the front when pressed.",
+  "Category": "Agent Deck",
+  "CategoryIcon": "imgs/category",
+  "Icon": "imgs/plugin",
+  "CodePath": "bin/plugin.js",
+  "SDKVersion": 2,
+  "Software": { "MinimumVersion": "6.5" },
+  "OS": [
+    { "Platform": "windows", "MinimumVersion": "10" },
+    { "Platform": "mac", "MinimumVersion": "12" }
+  ],
+  "Nodejs": { "Version": "20" },
+  "Actions": [
+    {
+      "UUID": "com.razkom.agentdeck.slot",
+      "Name": "Agent Slot",
+      "Icon": "imgs/action",
+      "Tooltip": "Shows a running agent session. Stays empty until one starts.",
+      "Controllers": ["Keypad"],
+      "States": [{ "Image": "imgs/key", "ShowTitle": false }],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "PropertyInspectorPath": "ui/inspector.html"
+    }
+  ]
+}
