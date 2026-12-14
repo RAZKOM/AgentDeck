@@ -6,7 +6,8 @@
 
 *A Stream Deck key for every coding agent you have running.*
 
-Start a Claude Code session and it appears on a free key of your Stream Deck.
+Start a session in Claude Code, Codex, GitHub Copilot CLI or Gemini CLI and it
+appears on a free key of your Stream Deck.
 The key shows what the session is doing, flashes when it needs you, and brings
 its terminal to the front when you press it. When the session ends, the key
 goes dark again.
@@ -25,7 +26,8 @@ goes dark again.
 - **Stops flashing the way you would expect.** Press the key, answer the
   prompt, send the next message, or just switch to that terminal.
 - **Sets itself up.** One command installs the plugin, finds the free keys on
-  your deck (or adds a page when there are none) and connects Claude Code.
+  your deck (or adds a page when there are none) and connects every supported
+  agent it finds on your computer.
 - **Nothing to install first.** No Node.js, no npm, no build step. It runs on
   the runtime that ships inside the Stream Deck app and has no dependencies.
 
@@ -45,14 +47,34 @@ Setup does four things:
 2. Looks at the profile each deck is showing and turns free keys on its
    current page into **Agent Slot** keys, up to 8. If that page has no free
    keys, it adds a new page called "Agents" instead.
-3. Adds hooks to `~/.claude/settings.json` so Claude Code reports session
-   activity. Your existing settings and hooks are kept, and the original file
-   is saved next to it as `settings.json.agentdeck-backup`.
+3. Adds hooks to each supported agent that is set up for your user, so it
+   reports session activity. An agent counts as set up when its folder exists:
+
+   | Agent | Hooks go into |
+   |---|---|
+   | Claude Code | `~/.claude/settings.json` |
+   | Codex | `~/.codex/hooks.json` (or `$CODEX_HOME`) |
+   | Copilot CLI | `~/.copilot/hooks/agentdeck.json`, a file of its own (or `$COPILOT_HOME`) |
+   | Gemini CLI | `~/.gemini/settings.json` (or `$GEMINI_CLI_HOME/.gemini`) |
+
+   Your existing settings and hooks are kept. Before a file is changed for the
+   first time, the original is saved next to it with `.agentdeck-backup` added
+   to its name. A file that does not parse is left alone and reported.
+   Agents you install later get their hooks within a minute, while Stream Deck
+   is running.
 4. Restarts the Stream Deck app. This part is required: Stream Deck only reads
    key layouts when it starts.
 
 Your profiles are copied to `~/.agentdeck/backups/` before anything is
 changed. Setup is safe to run again at any time. It only adds what is missing.
+
+Two agents may need one more step, and setup tells you when:
+
+- **Codex** runs new or changed hooks only after you trust them. Open Codex and
+  run `/hooks` once. Until then Codex skips them and shows a warning when it
+  starts.
+- **Gemini CLI** runs no hooks at all, not even user-level ones, in a folder
+  you have not trusted, when its folder trust feature is on.
 
 To see what it would do without changing anything:
 
@@ -74,7 +96,7 @@ Stream Deck app.
 | `--new-page` | Put the slots on a new dedicated page even when there are free keys |
 | `--grid <CxR>` | Key grid for hardware setup does not recognise, for example `5x3` |
 | `--no-layout` | Install the plugin and hooks only |
-| `--no-hooks` | Leave Claude Code's settings alone |
+| `--no-hooks` | Leave every agent's hook settings alone |
 | `--no-restart` | Never quit Stream Deck (keys cannot be placed while it runs) |
 
 You can also place keys by hand: drag **Agent Deck > Agent Slot** onto any key
@@ -82,9 +104,9 @@ in the Stream Deck app. Slots need no configuration.
 
 ### Uninstall
 
-`.\setup.cmd uninstall` (or `./setup.sh uninstall`) removes the hooks, every
-Agent Slot key, any "Agents" page that setup created, the plugin, and
-`~/.agentdeck`.
+`.\setup.cmd uninstall` (or `./setup.sh uninstall`) removes the hooks from
+every agent, every Agent Slot key, any "Agents" page that setup created, the
+plugin, and `~/.agentdeck`. Only Agent Deck's own hook entries are removed.
 
 ## What the keys show
 
@@ -113,15 +135,59 @@ look.
 
 ## Other agents
 
-Claude Code works out of the box. Anything else can report through the bundled
-`hook.js`, which lives in the installed plugin folder
+Besides Claude Code, setup connects these agents. Each one reports through its
+own hooks, so there is nothing to configure:
+
+| Agent | Hooked events | Key states | Waits for the hook? |
+|---|---|---|---|
+| Claude Code | SessionStart, UserPromptSubmit, PostToolUse(Failure), Notification, Stop(Failure), SessionEnd | all | Only for SessionEnd |
+| Codex | SessionStart, UserPromptSubmit, PostToolUse, PermissionRequest, Stop, Interrupt, SessionEnd | working, permission, done, idle (after Esc), ended | Only for SessionEnd |
+| Copilot CLI | userPromptSubmitted, postToolUse, postToolUseFailure, notification, agentStop, errorOccurred, sessionEnd | working, permission, question, done, error, ended | Yes, except notifications |
+| Gemini CLI | BeforeAgent, AfterTool, Notification, AfterAgent, SessionEnd | working, permission, done, ended | Yes, except SessionEnd |
+
+Copilot CLI and Gemini CLI wait for every hook to finish, so Agent Deck hooks
+as few of their events as it can. It skips the before-tool events, and hooks
+the after-tool ones only because they are what clears a permission prompt.
+
+**Tested by hand: Claude Code only.** Codex, Copilot CLI and Gemini CLI were
+built from their official hook documentation and source code (checked
+2026-12-14) and are covered by automated tests that replay the documented
+payloads against a mock Stream Deck. They have not yet been run against the
+real agents. Reports welcome.
+
+Compared with Claude Code, these agents keep no session list that Agent Deck
+can read, so:
+
+- a session that was already running appears with its next hook, usually your
+  next prompt
+- an approval you answer in the terminal keeps the key amber until the tool
+  finishes and its after-tool event arrives
+- a turn that leaves background work running shows `DONE`, not `BACKGROUND`
+- Gemini CLI and Copilot CLI have no event for interrupting a turn with Esc,
+  so the key stays on `WORKING` until your next prompt or the next turn ends
+
+A session's key goes away when its process exits. The process is the one the
+hook was started from: the nearest ancestor that is not a shell. For Codex
+that is `codex.exe` (also when started from npm, whose `codex` command is a
+Node.js launcher for it), for Copilot CLI `copilot.exe` or Node.js, and for
+Gemini CLI the outer of its two Node.js processes.
+
+Some agents also run the hooks in Claude Code's settings: Devin CLI, Continue
+CLI and Cursor's agent read `~/.claude/settings.json`, and Copilot CLI reads a
+repository's `.claude/settings.json`. Agent Deck's Claude Code hook ignores
+their calls. It tells them apart by Claude Code's `CLAUDE_CODE_SESSION_ID`
+variable, the other agent's own variables and payload fields, and the process
+that ran the hook. Those agents do not get keys of their own yet.
+
+Anything else can report through the bundled `hook.js`, which lives in the
+installed plugin folder
 (`%APPDATA%\Elgato\StreamDeck\Plugins\com.razkom.agentdeck.sdPlugin\bin\hook.js`
 on Windows):
 
 ```sh
 node hook.js run --agent aider -- aider          # give any command a key for as long as it runs
-node hook.js notify attention --agent codex      # report a state from the agent's own hooks
-node hook.js notify busy --agent codex --title "refactor db layer"
+node hook.js notify attention --agent mytool     # report a state from the agent's own hooks
+node hook.js notify busy --agent mytool --title "refactor db layer"
 node hook.js status                              # what the plugin currently knows
 ```
 
@@ -133,15 +199,12 @@ it, so the key knows which window to raise. Pass `--id <something stable>` or
 the plugin is not running, `hook.js` does nothing and exits successfully, so it
 is safe to leave wired up.
 
-Only Claude Code has been tested end to end. The commands above are the
-building blocks for wiring up other tools.
-
 ## How it works
 
 ```
-Claude Code --hooks--> hook.js --HTTP on localhost--> plugin --> Stream Deck keys
-     |                                                  ^
-     +------ session list (pid, name, status) ----------+
+Claude Code, Codex,
+Copilot CLI, Gemini CLI --hooks--> hook.js --HTTP on localhost--> plugin --> Stream Deck keys
+Claude Code ----------- session list (pid, name, status) ----------^
 ```
 
 1. **The plugin.** A small Node.js program with no dependencies. It talks to
@@ -149,14 +212,15 @@ Claude Code --hooks--> hook.js --HTTP on localhost--> plugin --> Stream Deck key
    for events. Every request needs a random token kept in
    `~/.agentdeck/runtime.json`, so other programs and web pages cannot inject
    events.
-2. **Session state.** It comes from two places: Claude Code hooks
+2. **Session state.** For Claude Code it comes from two places: its hooks
    (`SessionStart`, `UserPromptSubmit`, `Notification`, `Stop`, `SessionEnd`
    and a few more) and the session list Claude Code keeps for `claude agents`.
    The second is how sessions that were already running show up, and how the
-   plugin learns that you answered a prompt in the terminal.
-3. **Hooks.** The plugin keeps its Claude Code hooks installed and pointing at
-   the right place every time it starts. You can turn that off in the key's
-   settings.
+   plugin learns that you answered a prompt in the terminal. The other agents
+   report through hooks only (see [Other agents](#other-agents)).
+3. **Hooks.** The plugin keeps the hooks of every agent that is set up
+   installed and pointing at the right place every time it starts. You can
+   turn that off in the key's settings.
 4. **Finding the window.** On Windows the plugin asks which window hosts the
    session's console, so it works with several terminal windows and tabs. The
    tab is selected through UI Automation.
@@ -174,8 +238,8 @@ Logs go to `~/.agentdeck/plugin.log`. Set the environment variable
 
 | Platform | Status |
 |---|---|
-| Windows 10/11, Stream Deck 7 | Developed and tested here. Window and tab focusing is tested with Windows Terminal. Other terminals (VS Code, the classic console, WezTerm and so on) fall back to raising the window that owns the session |
-| macOS | Implemented but **not yet tested on a Mac**. Setup, hooks and key rendering share the Windows code. Window focusing uses AppleScript (Terminal and iTerm2 tabs by tty, other apps by process) and may ask for Automation or Accessibility permission. Reports welcome |
+| Windows 10/11, Stream Deck 7 | Developed and tested here with Claude Code. Window and tab focusing is tested with Windows Terminal. Other terminals (VS Code, the classic console, WezTerm and so on) fall back to raising the window that owns the session. Codex, Copilot CLI and Gemini CLI are covered by automated tests only so far |
+| macOS | Implemented but **not yet tested on a Mac**, with any agent. Setup, hooks and key rendering share the Windows code. Window focusing uses AppleScript (Terminal and iTerm2 tabs by tty, other apps by process) and may ask for Automation or Accessibility permission. Reports welcome |
 
 Key grids are known for Stream Deck, MK.2, Mini, XL, +, Neo, Studio and the
 Modules. On anything else setup declines to guess and asks for `--grid`.
@@ -195,16 +259,23 @@ Modules. On anything else setup declines to guess and asks for `--grid`.
 ## FAQ
 
 **Does it use up my Claude usage or add tokens to my sessions?**
-No. Agent Deck never calls a model or any API. Its hooks print nothing, so
-nothing is added to the conversation, and they do not change what Claude Code
-does. Everything else it reads, such as Claude Code's session list, is a local
-file.
+No, for any of the agents. Agent Deck never calls a model or any API. Its hooks
+print nothing, so nothing is added to the conversation (several agents pass a
+hook's output to the model), and they do not change what the agent does.
+Everything else it reads, such as Claude Code's session list, is a local file.
 
-**Does it slow Claude Code down?**
-No. The hooks run in the background (`async`), so Claude Code does not wait
-for them. The one exception is `SessionEnd`, which runs while Claude Code is
-exiting so the key is cleared reliably. Each hook call takes about 70 ms from
-start to finish on Windows, most of which is starting Node.js.
+**Does it slow Claude Code or the other agents down?**
+No. Claude Code and Codex run Agent Deck's hooks in the background (`async`),
+so they do not wait for them. The one exception is `SessionEnd`, which runs
+while the agent is exiting so the key is cleared reliably.
+
+Copilot CLI and Gemini CLI have no background hooks: they wait for every hook
+to finish, about 70 ms per call on Windows, most of which is starting Node.js.
+That is why Agent Deck hooks as few of their events as it can: one call per
+prompt, one per tool call, one per finished turn, and one when the agent
+needs you (Copilot CLI does not wait for that last one). A turn with ten tool
+calls takes under a second longer in total. If the plugin is not running, each
+hook exits in about 50 ms.
 
 **How quickly do the keys update?**
 Within a fraction of a second. A hook reaches the plugin in well under 100 ms
@@ -239,16 +310,19 @@ No. The only network traffic is between the hooks and the plugin on
 check.
 
 **Can it see my prompts or code?**
-Claude Code hands every hook a small JSON description of the event, and for
-`UserPromptSubmit` that includes the prompt text. The hook passes it to the
-plugin on this machine, which only looks at the event type, session id,
-project folder and session name. Nothing from it is stored, and the log only
-records event names.
+Each agent hands every hook a small JSON description of the event, and for a
+submitted prompt that includes the prompt text. For Claude Code the hook passes
+it to the plugin on this machine, which only looks at the event type, session
+id, project folder and session name. For the other agents the hook itself
+picks out the event, session id, project folder and, for an error, its message,
+and sends only those.
+Nothing from it is stored, and the log only records event names.
 
 **What happens if the Stream Deck app is closed?**
 Nothing breaks. The hooks notice that the plugin is not running, exit
-successfully within about 50 ms and do nothing. Sessions that are still running
-show up again when the Stream Deck app starts.
+successfully within about 50 ms and do nothing. Claude Code sessions that are
+still running show up again when the Stream Deck app starts. Sessions of the
+other agents show up again with their next hook, usually your next prompt.
 
 **What if I run more sessions than I have keys?**
 The last slot becomes a `+N more agents` key. Press it to page through the
@@ -258,14 +332,21 @@ rest. It flashes when a hidden session needs you.
 Yes. Every deck with Agent Slot keys shows your sessions on its own keys.
 
 **Does it need administrator rights?**
-No. Everything goes in your user profile: the Stream Deck plugin folder,
-`~/.claude/settings.json` and `~/.agentdeck`.
+No. Everything goes in your user profile: the Stream Deck plugin folder, each
+agent's hook settings (see [Install](#install)) and `~/.agentdeck`.
 
 **I removed the hooks by hand and they came back.**
-The plugin puts its hooks back whenever it starts. Untick "Keep the Claude Code
-hooks installed" in any Agent Slot's settings, or run `setup uninstall` to remove everything.
+The plugin puts its hooks back whenever it starts. Untick "Keep the agent hooks
+installed" in any Agent Slot's settings, or run `setup uninstall` to remove
+everything.
 
-**Will it mess up my Stream Deck profiles or Claude Code settings?**
+**Codex says my hooks changed and asks me to review them again.**
+Codex trusts a hook by a fingerprint of its whole entry. Agent Deck's entries
+stay the same between runs, but they name the Node.js that ships with Stream
+Deck, so an update of the Stream Deck app that moves that Node.js changes them.
+Run `/hooks` in Codex once more.
+
+**Will it mess up my Stream Deck profiles or agent settings?**
 Setup backs up both before changing anything (see [Install](#install)), only
 adds what is missing, and `--dry-run` shows the plan first. Uninstall removes
 only what Agent Deck added.

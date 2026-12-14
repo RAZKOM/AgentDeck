@@ -1,118 +1,199 @@
-// Adds (or removes) the Agent Deck hooks in Claude Code's user settings.
-// Idempotent: our entries are recognised by the hook script path and replaced in place.
+// Adds (or removes) the Agent Deck hooks in each agent's hook configuration.
+//
+// The rules are the same for every agent:
+//   - only touch an agent whose config folder exists (it is installed and set up)
+//   - keep everything else in the file, including the user's own hooks
+//   - back up the original file once, next to it, as <file>.agentdeck-backup
+//   - recognise our entries by the hook script path and replace them in place
+//   - never overwrite a file that does not parse
+//   - on uninstall, remove only our entries
 import fs from 'node:fs';
 import path from 'node:path';
-import { claudeDir, writeFileAtomic } from './paths.js';
+import { AGENTS, agentSpec } from './agents.js';
+import { writeFileAtomic } from './paths.js';
 
-export const HOOK_EVENTS = [
-  'SessionStart',
-  'SessionEnd',
-  'UserPromptSubmit',
-  'PostToolUse',
-  'PostToolUseFailure',
-  'Notification',
-  'Stop',
-  'StopFailure',
-];
+export const AGENT_IDS = Object.keys(AGENTS);
+/** Claude Code's hooked events (kept for callers that predate other agents). */
+export const HOOK_EVENTS = AGENTS.claude.events;
 
 const MARKER = /agentdeck[^"']*hook\.js/i;
 
-const settingsPath = () => path.join(claudeDir(), 'settings.json');
-
 function isOurs(handler) {
-  if (!handler || handler.type !== 'command') return false;
-  const haystack = [handler.command, ...(Array.isArray(handler.args) ? handler.args : [])].join(' ');
-  return MARKER.test(haystack);
+  if (!handler || typeof handler !== 'object') return false;
+  const parts = [handler.command, handler.bash, handler.powershell, ...(Array.isArray(handler.args) ? handler.args : [])];
+  return parts.some((p) => typeof p === 'string' && MARKER.test(p));
 }
 
-function stripOurs(hooks) {
+/**
+ * Remove our handlers from a hooks object.
+ *   grouped: { Event: [{ matcher?, hooks: [handler] }] }   (Claude Code, Codex, Gemini CLI)
+ *   flat:    { event: [handler] }                          (Copilot CLI)
+ */
+function stripOurs(hooks, layout) {
   let removed = 0;
   for (const event of Object.keys(hooks)) {
     if (!Array.isArray(hooks[event])) continue;
-    hooks[event] = hooks[event]
-      .map((group) => {
-        if (!group || !Array.isArray(group.hooks)) return group;
-        const kept = group.hooks.filter((h) => !isOurs(h));
-        removed += group.hooks.length - kept.length;
-        return kept.length ? { ...group, hooks: kept } : null;
-      })
-      .filter(Boolean);
+    if (layout === 'flat') {
+      const kept = hooks[event].filter((h) => !isOurs(h));
+      removed += hooks[event].length - kept.length;
+      hooks[event] = kept;
+    } else {
+      hooks[event] = hooks[event]
+        .map((group) => {
+          if (!group || !Array.isArray(group.hooks)) return group;
+          const kept = group.hooks.filter((h) => !isOurs(h));
+          removed += group.hooks.length - kept.length;
+          return kept.length ? { ...group, hooks: kept } : null;
+        })
+        .filter(Boolean);
+    }
     if (!hooks[event].length) delete hooks[event];
   }
   return removed;
 }
 
-function ourHandler(nodePath, hookScript, event) {
-  // Exec form (command + args): no shell, so paths with spaces need no quoting.
-  const handler = { type: 'command', command: nodePath, args: [hookScript, 'claude'], timeout: 10 };
-  // Run in the background so agents never wait on us. The exception is SessionEnd:
-  // Claude is exiting, and a backgrounded hook may not get the chance to report.
-  if (event !== 'SessionEnd') handler.async = true;
-  return handler;
+function hasOurs(hooks, event, layout) {
+  const list = hooks?.[event];
+  if (!Array.isArray(list)) return false;
+  return layout === 'flat' ? list.some(isOurs) : list.some((group) => (group?.hooks || []).some(isOurs));
 }
 
-function load() {
-  const file = settingsPath();
-  if (!fs.existsSync(file)) return { file, settings: {}, raw: null };
+function load(file) {
+  if (!fs.existsSync(file)) return { settings: {}, raw: null };
   const raw = fs.readFileSync(file, 'utf8');
-  const settings = JSON.parse(raw.replace(/^﻿/, '')); // throws on invalid JSON: caller reports, we never overwrite
-  if (!settings || typeof settings !== 'object' || Array.isArray(settings)) throw new Error('settings.json is not an object');
-  return { file, settings, raw };
+  const text = raw.replace(/^﻿/, '');
+  // An empty file is treated as empty settings; anything else must parse. It
+  // throws on invalid JSON: the caller reports it, and we never overwrite.
+  const settings = text.trim() ? JSON.parse(text) : {};
+  if (!settings || typeof settings !== 'object' || Array.isArray(settings)) throw new Error(`${path.basename(file)} is not a JSON object`);
+  return { settings, raw };
 }
 
-function save(file, settings, raw) {
+const backupOf = (file) => `${file}.agentdeck-backup`;
+
+function save(file, settings, raw, { backup = true } = {}) {
   const text = `${JSON.stringify(settings, null, 2)}\n`;
   if (raw !== null && text.trim() === raw.trim()) return false;
-  if (raw !== null) {
-    const backup = `${file}.agentdeck-backup`;
-    if (!fs.existsSync(backup)) fs.writeFileSync(backup, raw);
-  }
+  // The user's original file, saved once: later installs must not overwrite it with ours.
+  if (raw !== null && backup && !fs.existsSync(backupOf(file))) fs.writeFileSync(backupOf(file), raw);
   writeFileAtomic(file, text);
   return true;
 }
 
-/** @returns {{status: 'installed'|'unchanged'|'skipped'|'error', detail?: string}} */
-export function installClaudeHooks({ nodePath, hookScript }) {
-  if (!fs.existsSync(claudeDir())) return { status: 'skipped', detail: 'Claude Code is not set up for this user (no ~/.claude)' };
+/** Where `agent` keeps the hooks we manage, and whether the agent is set up here at all. */
+export function hookTarget(agent) {
+  const spec = agentSpec(agent);
+  return { dir: spec.configDir(), file: spec.hookFile(), present: fs.existsSync(spec.configDir()) };
+}
+
+/**
+ * @param agent  key of AGENTS
+ * @returns {{status: 'installed'|'unchanged'|'skipped'|'error', detail?: string}}
+ */
+export function installHooks(agent, { nodePath, hookScript }) {
+  const spec = agentSpec(agent);
+  const { file, present } = hookTarget(agent);
+  if (!present) return { status: 'skipped', detail: `${spec.name} is not set up for this user (no ${spec.configDir()})` };
   try {
-    const { file, settings, raw } = load();
-    const before = JSON.stringify(settings.hooks || {});
-    const hooks = settings.hooks && typeof settings.hooks === 'object' ? settings.hooks : {};
-    stripOurs(hooks);
-    for (const event of HOOK_EVENTS) {
-      if (!Array.isArray(hooks[event])) hooks[event] = [];
-      hooks[event].push({ hooks: [ourHandler(nodePath, hookScript, event)] });
-    }
+    const { settings, raw } = load(file);
+    const before = JSON.stringify(settings.hooks ?? null);
+    const hooks = settings.hooks && typeof settings.hooks === 'object' && !Array.isArray(settings.hooks) ? settings.hooks : {};
+    replaceOurs(hooks, spec, { nodePath, hookScript });
+    Object.assign(settings, spec.fileDefaults?.(settings) || {});
     settings.hooks = hooks;
-    if (JSON.stringify(hooks) === before) return { status: 'unchanged' };
-    save(file, settings, raw);
+    if (raw !== null && JSON.stringify(hooks) === before) return { status: 'unchanged', detail: file };
+    save(file, settings, raw, { backup: !spec.ownFile });
     return { status: 'installed', detail: file };
   } catch (err) {
-    return { status: 'error', detail: err.message };
+    return { status: 'error', detail: `${file}: ${err.message}` };
   }
 }
 
-export function removeClaudeHooks() {
+/**
+ * Put our current handler where our old one was, so that re-installing never
+ * moves anything (Codex, for one, keys its hook trust by position in the file).
+ * Our handlers for events we no longer hook are dropped; missing ones are appended.
+ */
+function replaceOurs(hooks, spec, options) {
+  const wanted = new Set(spec.events);
+  const placed = new Set();
+  const swap = (event) => (h) => {
+    if (!isOurs(h)) return [h];
+    if (!wanted.has(event) || placed.has(event)) return [];
+    placed.add(event);
+    return [spec.handler(event, options)];
+  };
+  for (const event of Object.keys(hooks)) {
+    if (!Array.isArray(hooks[event])) continue;
+    if (spec.layout === 'flat') {
+      hooks[event] = hooks[event].flatMap(swap(event));
+    } else {
+      hooks[event] = hooks[event]
+        .map((group) => {
+          if (!group || !Array.isArray(group.hooks) || !group.hooks.some(isOurs)) return group;
+          const kept = group.hooks.flatMap(swap(event));
+          return kept.length ? { ...group, hooks: kept } : null;
+        })
+        .filter(Boolean);
+    }
+    if (!hooks[event].length) delete hooks[event];
+  }
+  for (const event of spec.events) {
+    if (placed.has(event)) continue;
+    if (!Array.isArray(hooks[event])) hooks[event] = [];
+    const handler = spec.handler(event, options);
+    hooks[event].push(spec.layout === 'flat' ? handler : { ...spec.group?.(event), hooks: [handler] });
+  }
+}
+
+export function removeHooks(agent) {
+  const spec = agentSpec(agent);
+  const { file } = hookTarget(agent);
   try {
-    const { file, settings, raw } = load();
-    if (raw === null || !settings.hooks) return { status: 'unchanged' };
-    const removed = stripOurs(settings.hooks);
+    const { settings, raw } = load(file);
+    if (raw === null || !settings.hooks || typeof settings.hooks !== 'object') return { status: 'unchanged' };
+    const removed = stripOurs(settings.hooks, spec.layout);
     if (!removed) return { status: 'unchanged' };
     if (!Object.keys(settings.hooks).length) delete settings.hooks;
-    save(file, settings, raw);
+    const defaults = Object.keys(spec.fileDefaults?.({}) || {});
+    const empty = !Object.keys(settings).some((k) => !defaults.includes(k));
+    // A file we created (there is no backup of an original), with nothing of the user's left in it.
+    if (empty && (spec.ownFile || !fs.existsSync(backupOf(file)))) {
+      fs.rmSync(file, { force: true });
+      return { status: 'removed', detail: `${removed} hook(s), and ${file}` };
+    }
+    save(file, settings, raw, { backup: !spec.ownFile });
     return { status: 'removed', detail: `${removed} hook(s) from ${file}` };
   } catch (err) {
-    return { status: 'error', detail: err.message };
+    return { status: 'error', detail: `${file}: ${err.message}` };
   }
 }
 
-export function claudeHooksInstalled() {
+export function hooksInstalled(agent) {
+  const spec = agentSpec(agent);
   try {
-    const { settings } = load();
-    return HOOK_EVENTS.every((event) =>
-      (settings.hooks?.[event] || []).some((group) => (group.hooks || []).some(isOurs)),
-    );
+    const { settings } = load(hookTarget(agent).file);
+    return spec.events.every((event) => hasOurs(settings.hooks, event, spec.layout));
   } catch {
     return false;
   }
 }
+
+/** Install for every agent that is set up on this machine. @returns {{[agent]: result}} */
+export function installAllHooks(options, agents = AGENT_IDS) {
+  return Object.fromEntries(agents.map((agent) => [agent, installHooks(agent, options)]));
+}
+
+export function removeAllHooks(agents = AGENT_IDS) {
+  return Object.fromEntries(agents.map((agent) => [agent, removeHooks(agent)]));
+}
+
+/** {[agent]: true|false} for agents that are set up here; agents that are not are left out. */
+export function hookStatus(agents = AGENT_IDS) {
+  return Object.fromEntries(agents.filter((a) => hookTarget(a).present).map((a) => [a, hooksInstalled(a)]));
+}
+
+// Claude Code only (the original API).
+export const installClaudeHooks = (options) => installHooks('claude', options);
+export const removeClaudeHooks = () => removeHooks('claude');
+export const claudeHooksInstalled = () => hooksInstalled('claude');

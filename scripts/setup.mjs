@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // One-shot installer: puts the plugin into Stream Deck, places Agent Slot keys on
-// free keys (or on a new page when a deck is full), and wires up Claude Code.
+// free keys (or on a new page when a deck is full), and wires up the coding
+// agents that are set up for this user (Claude Code, Codex, Copilot CLI, Gemini CLI).
 // Safe to run again at any time; it only adds what is missing.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,6 +14,7 @@ const paths = await lib('paths.js');
 const layout = await lib('layout.js');
 const sdapp = await lib('sdapp.js');
 const hooks = await lib('hooks-install.js');
+const { AGENTS } = await lib('agents.js');
 
 const HELP = `Agent Deck setup
 
@@ -25,7 +27,7 @@ const HELP = `Agent Deck setup
   --new-page         put the slots on a new dedicated page even if there are free keys
   --grid <CxR>       key grid for hardware this script does not know, e.g. 5x3
   --no-layout        install the plugin and hooks only; place keys yourself
-  --no-hooks         do not touch Claude Code's settings
+  --no-hooks         do not touch any agent's hook settings
   --no-restart       never quit Stream Deck (keys can only be placed while it is closed)
   --dev              link the plugin folder instead of copying it (for working on the plugin)
   -h, --help
@@ -112,12 +114,16 @@ async function main() {
     if (!plans.length) step(opts.profile ? `no profile named "${opts.profile}"` : 'no Stream Deck profiles found (connect a deck and open Stream Deck once)');
     for (const plan of plans) step(describe(plan));
   }
-  say('Claude Code');
+  say('Agents');
   const hookScript = path.join(target, 'bin', 'hook.js');
   const nodePath = sdapp.bundledNode(app) || process.execPath;
-  if (!opts.hooks) step('left alone (--no-hooks)');
-  else if (!fs.existsSync(paths.claudeDir())) step('not found for this user; the plugin adds its hooks automatically once Claude Code is installed');
-  else step(`add hooks to ${path.join(paths.claudeDir(), 'settings.json')}`);
+  for (const agent of hooks.AGENT_IDS) {
+    const { name } = AGENTS[agent];
+    const where = hooks.hookTarget(agent);
+    if (!opts.hooks) step(`${name}: left alone (--no-hooks)`);
+    else if (!where.present) step(`${name}: not set up for this user (no ${where.dir}); the plugin adds its hooks once it is`);
+    else step(`${name}: add hooks to ${where.file}`);
+  }
   say('Stream Deck app');
   if (!running) step('not running; it will be started');
   else if (opts.restart) step('will be closed and reopened (takes a few seconds)');
@@ -161,11 +167,16 @@ async function main() {
     if (layoutChanges) say('Keys were not placed. Quit Stream Deck and run setup again, or drag "Agent Slot" onto keys yourself.');
   }
 
+  const reminders = [];
   if (opts.hooks) {
-    const result = hooks.installClaudeHooks({ nodePath, hookScript });
-    if (result.status === 'installed') say(`Added Claude Code hooks (${result.detail}).`);
-    else if (result.status === 'unchanged') say('Claude Code hooks were already in place.');
-    else if (result.status === 'error') say(`Could not update Claude Code settings: ${result.detail}. Nothing was changed there.`);
+    for (const [agent, result] of Object.entries(hooks.installAllHooks({ nodePath, hookScript }))) {
+      const { name, approve, note } = AGENTS[agent];
+      if (result.status === 'installed') say(`Added ${name} hooks (${result.detail}).`);
+      else if (result.status === 'unchanged') say(`${name} hooks were already in place.`);
+      else if (result.status === 'error') say(`Could not update the ${name} hook settings: ${result.detail}. Nothing was changed there.`);
+      if (result.status === 'installed' && approve) reminders.push(`${name}: ${approve}`);
+      if ((result.status === 'installed' || result.status === 'unchanged') && note) reminders.push(`${name}: ${note}`);
+    }
   }
 
   if (stopped && opts.restart) {
@@ -176,8 +187,13 @@ async function main() {
     say('Note: Stream Deck is not set to start when you log in, so the buttons will be missing after a reboot');
     say('      until you open it. Turn that on in Stream Deck\'s preferences, or under Startup apps in Task Manager.');
   }
+  if (reminders.length) {
+    say();
+    say('Before the new hooks report anything:');
+    for (const text of reminders) step(text);
+  }
   say();
-  say('Done. Start a Claude Code session and it shows up on your deck.');
+  say('Done. Start a coding agent session and it shows up on your deck.');
 }
 
 main().catch((err) => {

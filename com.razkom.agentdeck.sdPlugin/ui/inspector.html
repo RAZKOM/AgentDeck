@@ -52,9 +52,9 @@
       </select>
     </div>
 
-    <h2>Claude Code</h2>
-    <label><input type="checkbox" data-setting="manageHooks" /> Keep the Claude Code hooks installed</label>
-    <div class="row"><span>Hooks</span><span id="hooks">…</span></div>
+    <h2>Agent hooks</h2>
+    <label><input type="checkbox" data-setting="manageHooks" /> Keep the agent hooks installed</label>
+    <div id="hooks"><div class="row"><span>Hooks</span><span>…</span></div></div>
 
     <h2>Sessions right now</h2>
     <ul id="sessions"><li><span>…</span></li></ul>
@@ -83,9 +83,23 @@
         }
       }
       function showStatus(status) {
+        const NAMES = { claude: 'Claude Code', codex: 'Codex', copilot: 'Copilot CLI', gemini: 'Gemini CLI' };
         const hooks = document.getElementById('hooks');
-        hooks.textContent = status.hooks ? 'installed' : 'not installed';
-        hooks.className = status.hooks ? 'ok' : 'warn';
+        hooks.textContent = '';
+        // Older plugin versions sent one flag for Claude Code.
+        const byAgent = typeof status.hooks === 'object' && status.hooks ? status.hooks : { claude: Boolean(status.hooks) };
+        for (const [agent, installed] of Object.entries(byAgent)) {
+          const row = document.createElement('div');
+          row.className = 'row';
+          const name = document.createElement('span');
+          name.textContent = NAMES[agent] || agent;
+          const value = document.createElement('span');
+          value.textContent = installed ? 'installed' : 'not installed';
+          value.className = installed ? 'ok' : 'warn';
+          row.append(name, value);
+          hooks.append(row);
+        }
+        if (!Object.keys(byAgent).length) hooks.textContent = 'No supported agent is set up for this user.';
         const list = document.getElementById('sessions');
         list.textContent = '';
         if (!status.sessions.length) {

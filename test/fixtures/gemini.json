@@ -1,0 +1,49 @@
+{
+  "_source": "Shapes from https://geminicli.com/docs/hooks/reference/ and packages/core/src/hooks/types.ts (base fields: session_id, transcript_path, cwd, hook_event_name, timestamp), checked 2026-12-14. Not captured from a real Gemini CLI run.",
+  "BeforeAgent": {
+    "session_id": "6f1c2d3e-gemini-0001",
+    "transcript_path": "C:\\Users\\me\\.gemini\\tmp\\abc\\chats\\session.json",
+    "cwd": "C:\\work\\GeminiProject",
+    "hook_event_name": "BeforeAgent",
+    "timestamp": "2026-12-14T10:00:00.000Z",
+    "prompt": "explain the build script"
+  },
+  "AfterTool": {
+    "session_id": "6f1c2d3e-gemini-0001",
+    "transcript_path": "C:\\Users\\me\\.gemini\\tmp\\abc\\chats\\session.json",
+    "cwd": "C:\\work\\GeminiProject",
+    "hook_event_name": "AfterTool",
+    "timestamp": "2026-12-14T10:00:05.000Z",
+    "tool_name": "run_shell_command",
+    "tool_input": { "command": "npm run build" },
+    "tool_response": { "llmContent": "ok", "returnDisplay": "ok" }
+  },
+  "Notification": {
+    "session_id": "6f1c2d3e-gemini-0001",
+    "transcript_path": "C:\\Users\\me\\.gemini\\tmp\\abc\\chats\\session.json",
+    "cwd": "C:\\work\\GeminiProject",
+    "hook_event_name": "Notification",
+    "timestamp": "2026-12-14T10:00:03.000Z",
+    "notification_type": "ToolPermission",
+    "message": "Tool Shell requires execution",
+    "details": { "type": "exec", "title": "Shell", "command": "npm run build", "rootCommand": "npm" }
+  },
+  "AfterAgent": {
+    "session_id": "6f1c2d3e-gemini-0001",
+    "transcript_path": "C:\\Users\\me\\.gemini\\tmp\\abc\\chats\\session.json",
+    "cwd": "C:\\work\\GeminiProject",
+    "hook_event_name": "AfterAgent",
+    "timestamp": "2026-12-14T10:00:09.000Z",
+    "prompt": "explain the build script",
+    "prompt_response": "The build script compiles ...",
+    "stop_hook_active": false
+  },
+  "SessionEnd": {
+    "session_id": "6f1c2d3e-gemini-0001",
+    "transcript_path": "C:\\Users\\me\\.gemini\\tmp\\abc\\chats\\session.json",
+    "cwd": "C:\\work\\GeminiProject",
+    "hook_event_name": "SessionEnd",
+    "timestamp": "2026-12-14T10:05:00.000Z",
+    "reason": "exit"
+  }
+}

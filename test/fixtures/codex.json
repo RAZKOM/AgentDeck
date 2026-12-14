@@ -1,0 +1,73 @@
+{
+  "_source": "Shapes from https://developers.openai.com/codex/hooks (common fields: session_id, transcript_path, cwd, hook_event_name, model), checked 2026-12-14. Not captured from a real Codex run.",
+  "SessionStart": {
+    "session_id": "019b2c1e-codex-0001",
+    "transcript_path": null,
+    "cwd": "C:\\work\\CodexProject",
+    "hook_event_name": "SessionStart",
+    "model": "gpt-5.5-codex",
+    "source": "startup",
+    "permission_mode": "default"
+  },
+  "UserPromptSubmit": {
+    "session_id": "019b2c1e-codex-0001",
+    "transcript_path": null,
+    "cwd": "C:\\work\\CodexProject",
+    "hook_event_name": "UserPromptSubmit",
+    "model": "gpt-5.5-codex",
+    "turn_id": "turn-1",
+    "prompt": "add a health check endpoint",
+    "permission_mode": "default"
+  },
+  "PostToolUse": {
+    "session_id": "019b2c1e-codex-0001",
+    "transcript_path": null,
+    "cwd": "C:\\work\\CodexProject",
+    "hook_event_name": "PostToolUse",
+    "model": "gpt-5.5-codex",
+    "turn_id": "turn-1",
+    "tool_name": "Bash",
+    "tool_use_id": "call_1",
+    "tool_input": { "command": "npm test" },
+    "tool_response": { "exit_code": 0 },
+    "permission_mode": "default"
+  },
+  "PermissionRequest": {
+    "session_id": "019b2c1e-codex-0001",
+    "transcript_path": null,
+    "cwd": "C:\\work\\CodexProject",
+    "hook_event_name": "PermissionRequest",
+    "model": "gpt-5.5-codex",
+    "turn_id": "turn-1",
+    "tool_name": "Bash",
+    "tool_input": { "command": "npm install express", "description": "install a dependency" },
+    "permission_mode": "default"
+  },
+  "Stop": {
+    "session_id": "019b2c1e-codex-0001",
+    "transcript_path": null,
+    "cwd": "C:\\work\\CodexProject",
+    "hook_event_name": "Stop",
+    "model": "gpt-5.5-codex",
+    "turn_id": "turn-1",
+    "stop_hook_active": false,
+    "last_assistant_message": "Added /health.",
+    "permission_mode": "default"
+  },
+  "Interrupt": {
+    "session_id": "019b2c1e-codex-0001",
+    "transcript_path": null,
+    "cwd": "C:\\work\\CodexProject",
+    "hook_event_name": "Interrupt",
+    "model": "gpt-5.5-codex",
+    "turn_id": "turn-2",
+    "permission_mode": "default"
+  },
+  "SessionEnd": {
+    "session_id": "019b2c1e-codex-0001",
+    "transcript_path": null,
+    "cwd": "C:\\work\\CodexProject",
+    "hook_event_name": "SessionEnd",
+    "reason": "other"
+  }
+}

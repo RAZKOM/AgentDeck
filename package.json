@@ -8,7 +8,7 @@
   "scripts": {
     "setup": "node scripts/setup.mjs",
     "uninstall": "node scripts/uninstall.mjs",
-    "test": "node --test test/e2e.test.mjs test/layout.test.mjs"
+    "test": "node --test test/e2e.test.mjs test/layout.test.mjs test/hooks-install.test.mjs"
   },
   "engines": {
     "node": ">=20"

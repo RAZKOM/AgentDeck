@@ -6,14 +6,14 @@ import { SessionStore, STATES } from '../lib/sessions.js';
 import { Board } from '../lib/board.js';
 import { createFocus } from '../lib/focus/index.js';
 import { ClaudeAdapter, isAlive } from '../lib/claude.js';
-import { installClaudeHooks, claudeHooksInstalled } from '../lib/hooks-install.js';
+import { HookedAgents, SHELLS } from '../lib/hooked.js';
+import { installAllHooks, hookStatus, hookTarget } from '../lib/hooks-install.js';
 import { startServer } from '../lib/server.js';
 import { SLOT_ACTION, DEVICES_FILE, writeFileAtomic } from '../lib/paths.js';
 import { projectName } from '../lib/sessions.js';
 import { log, debug } from '../lib/log.js';
 
 const HOOK_SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'hook.js');
-const SHELLS = /^(cmd|powershell|pwsh|bash|sh|zsh|fish|dash|env|conhost|wsl|winpty|sudo|login)(\.exe)?$/i;
 
 const DEFAULTS = {
   flashOnDone: true, // flash when an agent finishes a turn, not only when it is blocked
@@ -22,7 +22,7 @@ const DEFAULTS = {
   animateBusy: true,
   emptyStyle: 'outline', // or 'blank'
   ackOnFocus: true, // looking at the agent's terminal counts as "seen"
-  manageHooks: true, // keep the Claude Code hooks installed
+  manageHooks: true, // keep the agent hooks installed (each agent that is set up on this machine)
 };
 
 process.on('uncaughtException', (err) => log('uncaught', err));
@@ -39,6 +39,7 @@ const store = new SessionStore();
 const focus = createFocus();
 const sd = new StreamDeck(launch);
 const claude = new ClaudeAdapter({ store, focus });
+const hooked = new HookedAgents({ store, focus });
 const board = new Board({
   sd,
   store,
@@ -64,13 +65,26 @@ function applySettings(incoming = {}) {
   for (const key of Object.keys(DEFAULTS)) if (incoming[key] !== undefined) settings[key] = incoming[key];
   store.flashOnDone = Boolean(settings.flashOnDone);
   claude.ackOnFocus = Boolean(settings.ackOnFocus);
+  hooked.ackOnFocus = Boolean(settings.ackOnFocus);
   claude.waitForBackground = Boolean(settings.waitForBackground);
   board.setOptions({ flashHz: settings.flashHz, animateBusy: settings.animateBusy, emptyStyle: settings.emptyStyle });
   if (!hooksChecked) {
     hooksChecked = true;
     if (settings.manageHooks) {
-      const result = installClaudeHooks({ nodePath: process.execPath, hookScript: HOOK_SCRIPT });
-      log('claude hooks:', result.status, result.detail || '');
+      const results = installAllHooks({ nodePath: process.execPath, hookScript: HOOK_SCRIPT });
+      for (const [agent, result] of Object.entries(results)) log(`${agent} hooks:`, result.status, result.detail || '');
+      // An agent installed while Stream Deck runs gets its hooks within a minute.
+      let waiting = Object.keys(results).filter((agent) => results[agent].status === 'skipped');
+      const timer = setInterval(() => {
+        if (!settings.manageHooks || !waiting.length) return;
+        const ready = waiting.filter((agent) => hookTarget(agent).present);
+        if (!ready.length) return;
+        waiting = waiting.filter((agent) => !ready.includes(agent));
+        for (const [agent, result] of Object.entries(installAllHooks({ nodePath: process.execPath, hookScript: HOOK_SCRIPT }, ready))) {
+          log(`${agent} hooks:`, result.status, result.detail || '');
+        }
+      }, 60000);
+      timer.unref();
     }
   }
 }
@@ -107,7 +121,7 @@ sd.on('sendToPlugin', (ev) => {
     type: 'status',
     sessions: store.list().map((s) => ({ agent: s.agent, name: projectName(s.cwd) || s.title, state: s.state })),
     slots: board.slots.size,
-    hooks: claudeHooksInstalled(),
+    hooks: hookStatus(),
     platform: process.platform,
   });
 });
@@ -170,6 +184,7 @@ startServer({
     'POST /hook/claude': async (body) => {
       await claude.handleHook(body.hook, body.proc);
     },
+    'POST /hook/agent': (body) => hooked.handle(body),
     'POST /event': handleGenericEvent,
     'GET /sessions': async () => ({ sessions: store.list(), slots: board.slots.size, settings }),
     'GET /health': async () => ({ ok: true }),

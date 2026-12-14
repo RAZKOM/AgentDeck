@@ -10,6 +10,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { claudeDir, readJson } from './paths.js';
 import { log, debug } from './log.js';
+import { FOREIGN_PROCESS } from './agents.js';
 
 export const AGENT = 'claude';
 const SHELLS = /^(cmd|powershell|pwsh|bash|sh|zsh|fish|dash|env|conhost|wsl|winpty|node20|sudo|login)(\.exe)?$/i;
@@ -58,6 +59,7 @@ export function readRegistryFromCli() {
   });
 }
 
+const FOREIGN = -1;
 const keyFor = (pid, sessionId) => (pid ? `${AGENT}:${pid}` : `${AGENT}:${sessionId}`);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -236,7 +238,11 @@ export class ClaudeAdapter {
 
   // ---- hooks --------------------------------------------------------------
 
-  /** Work out which Claude process a hook invocation belongs to. */
+  /**
+   * Work out which Claude process a hook invocation belongs to. Returns
+   * FOREIGN when the hook was run by another agent that reads Claude Code's
+   * settings (Devin CLI, Continue CLI, Cursor's agent, ...).
+   */
   async resolvePid(hookPid, sessionId) {
     if (!hookPid) return null;
     const chain = (await this.focus.chain(hookPid)).slice(1); // drop the hook process itself
@@ -248,6 +254,7 @@ export class ClaudeAdapter {
     const named = chain.find((p) => /^claude(\.exe)?$/i.test(p.name));
     if (named) return named.pid;
     const first = chain.find((p) => !SHELLS.test(p.name));
+    if (first && FOREIGN_PROCESS.test(first.name)) return FOREIGN;
     return first ? first.pid : null;
   }
 
@@ -264,6 +271,10 @@ export class ClaudeAdapter {
     let session = this.store.findBySessionId(AGENT, sessionId);
     if (!session) {
       const pid = await this.resolvePid(proc.pid, sessionId);
+      if (pid === FOREIGN) {
+        debug('hook from another agent ignored', event);
+        return;
+      }
       // /clear and /resume keep the process but start a new session id: same button.
       session = this.store.findByPid(AGENT, pid) || this.store.findBySessionId(AGENT, sessionId);
       if (event === 'SessionEnd' && !session) return;

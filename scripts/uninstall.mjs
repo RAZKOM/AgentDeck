@@ -8,12 +8,16 @@ const paths = await lib('paths.js');
 const layout = await lib('layout.js');
 const sdapp = await lib('sdapp.js');
 const hooks = await lib('hooks-install.js');
+const { AGENTS } = await lib('agents.js');
 
 const say = (text = '') => process.stdout.write(`${text}\n`);
 const keepData = process.argv.includes('--keep-data');
 
-const result = hooks.removeClaudeHooks();
-say(result.status === 'removed' ? `Removed ${result.detail}.` : result.status === 'error' ? `Could not update Claude Code settings: ${result.detail}` : 'No Claude Code hooks to remove.');
+for (const [agent, result] of Object.entries(hooks.removeAllHooks())) {
+  const { name } = AGENTS[agent];
+  if (result.status === 'removed') say(`Removed ${name} ${result.detail}.`);
+  else if (result.status === 'error') say(`Could not update the ${name} hook settings: ${result.detail}. Nothing was changed there.`);
+}
 
 const dataDir = paths.streamDeckDataDir();
 if (fs.existsSync(dataDir)) {

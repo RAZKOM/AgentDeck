@@ -1,0 +1,56 @@
+{
+  "_source": "camelCase payloads from https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-hooks-reference (common fields: sessionId, timestamp in ms, cwd), checked 2026-12-14. Not captured from a real Copilot CLI run.",
+  "userPromptSubmitted": {
+    "sessionId": "c0b1-copilot-0001",
+    "timestamp": 1797260000000,
+    "cwd": "C:\\work\\CopilotApp",
+    "prompt": "fix the failing test"
+  },
+  "postToolUse": {
+    "sessionId": "c0b1-copilot-0001",
+    "timestamp": 1797260004000,
+    "cwd": "C:\\work\\CopilotApp",
+    "toolName": "bash",
+    "toolArgs": { "command": "npm test" },
+    "toolResult": { "resultType": "success", "textResultForLlm": "1 passing" }
+  },
+  "postToolUseFailure": {
+    "sessionId": "c0b1-copilot-0001",
+    "timestamp": 1797260005000,
+    "cwd": "C:\\work\\CopilotApp",
+    "toolName": "bash",
+    "toolArgs": { "command": "npm test" },
+    "error": "exit code 1"
+  },
+  "notification": {
+    "sessionId": "c0b1-copilot-0001",
+    "timestamp": 1797260002000,
+    "cwd": "C:\\work\\CopilotApp",
+    "hook_event_name": "Notification",
+    "message": "Copilot wants to run: npm test",
+    "title": "Permission needed",
+    "notification_type": "permission_prompt"
+  },
+  "agentStop": {
+    "sessionId": "c0b1-copilot-0001",
+    "timestamp": 1797260009000,
+    "cwd": "C:\\work\\CopilotApp",
+    "transcriptPath": "C:\\Users\\me\\.copilot\\session-state\\c0b1-copilot-0001\\events.jsonl",
+    "stopReason": "end_turn",
+    "stop_hook_active": false
+  },
+  "errorOccurred": {
+    "sessionId": "c0b1-copilot-0001",
+    "timestamp": 1797260008000,
+    "cwd": "C:\\work\\CopilotApp",
+    "error": { "message": "Model request failed: rate limited", "name": "ModelError" },
+    "errorContext": "model_call",
+    "recoverable": false
+  },
+  "sessionEnd": {
+    "sessionId": "c0b1-copilot-0001",
+    "timestamp": 1797260100000,
+    "cwd": "C:\\work\\CopilotApp",
+    "reason": "user_exit"
+  }
+}
