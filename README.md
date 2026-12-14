@@ -165,8 +165,7 @@ Claude Code --hooks--> hook.js --HTTP on localhost--> plugin --> Stream Deck key
    the app is closed. Afterwards they are ordinary keys: move, copy or delete
    them in the Stream Deck app.
 
-Cost while running, measured on Windows with two sessions working: about 115 MB
-of memory and well under 1% of one CPU core. It does not use the GPU.
+For memory, CPU and speed figures, see the [FAQ](#faq).
 
 Logs go to `~/.agentdeck/plugin.log`. Set the environment variable
 `AGENTDECK_DEBUG=1` for the Stream Deck app to log every event.
@@ -192,6 +191,84 @@ Modules. On anything else setup declines to guess and asks for `--grid`.
   terminal panel inside it is not switched.
 - Sessions in SSH, WSL or containers are only seen if their hooks can reach the
   plugin on this machine.
+
+## FAQ
+
+**Does it use up my Claude usage or add tokens to my sessions?**
+No. Agent Deck never calls a model or any API. Its hooks print nothing, so
+nothing is added to the conversation, and they do not change what Claude Code
+does. Everything else it reads, such as Claude Code's session list, is a local
+file.
+
+**Does it slow Claude Code down?**
+No. The hooks run in the background (`async`), so Claude Code does not wait
+for them. The one exception is `SessionEnd`, which runs while Claude Code is
+exiting so the key is cleared reliably. Each hook call takes about 70 ms from
+start to finish on Windows, most of which is starting Node.js.
+
+**How quickly do the keys update?**
+Within a fraction of a second. A hook reaches the plugin in well under 100 ms
+and the key is redrawn about 15 ms later. Changes that only show up in Claude
+Code's session list (for example, you answered a prompt in the terminal) are
+picked up as soon as the file changes, with a check every 2 seconds as a
+fallback.
+
+**How much memory, CPU and GPU does it use?**
+Measured on Windows 11 with sessions running:
+
+| Process | Memory (working set) |
+|---|---|
+| Plugin (Node.js that ships with Stream Deck) | about 40 MB |
+| Window-focusing helper (Windows PowerShell) | about 125 MB |
+
+Together they used about 3.5 seconds of CPU time in their first 15 minutes,
+well under 1% of one core.
+
+The PowerShell helper stays running so that pressing a key raises the window
+right away instead of starting PowerShell each time. On macOS there is no
+helper; focusing runs a short AppleScript when you press a key.
+
+It does not use the GPU. Keys are small SVG images that the Stream Deck app
+draws. While a key is flashing or animating, the plugin redraws it a few times
+a second (twice by default), and only sends images that actually changed. When
+nothing is flashing it does no drawing at all.
+
+**Does it send anything over the internet?**
+No. The only network traffic is between the hooks and the plugin on
+`127.0.0.1`, protected by a random token. There is no telemetry and no update
+check.
+
+**Can it see my prompts or code?**
+Claude Code hands every hook a small JSON description of the event, and for
+`UserPromptSubmit` that includes the prompt text. The hook passes it to the
+plugin on this machine, which only looks at the event type, session id,
+project folder and session name. Nothing from it is stored, and the log only
+records event names.
+
+**What happens if the Stream Deck app is closed?**
+Nothing breaks. The hooks notice that the plugin is not running, exit
+successfully within about 50 ms and do nothing. Sessions that are still running
+show up again when the Stream Deck app starts.
+
+**What if I run more sessions than I have keys?**
+The last slot becomes a `+N more agents` key. Press it to page through the
+rest. It flashes when a hidden session needs you.
+
+**Does it work with more than one Stream Deck?**
+Yes. Every deck with Agent Slot keys shows your sessions on its own keys.
+
+**Does it need administrator rights?**
+No. Everything goes in your user profile: the Stream Deck plugin folder,
+`~/.claude/settings.json` and `~/.agentdeck`.
+
+**I removed the hooks by hand and they came back.**
+The plugin puts its hooks back whenever it starts. Untick "Keep the Claude Code
+hooks installed" in any Agent Slot's settings, or run `setup uninstall` to remove everything.
+
+**Will it mess up my Stream Deck profiles or Claude Code settings?**
+Setup backs up both before changing anything (see [Install](#install)), only
+adds what is missing, and `--dry-run` shows the plan first. Uninstall removes
+only what Agent Deck added.
 
 ## Development
 
