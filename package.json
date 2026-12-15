@@ -1,7 +1,7 @@
 {
   "name": "agentdeck",
   "version": "0.1.0",
-  "description": "Stream Deck buttons for running coding agents (Claude Code and others)",
+  "description": "Stream Deck buttons for running coding agents: Claude Code, Codex, Copilot CLI and Gemini CLI",
   "private": true,
   "type": "module",
   "license": "MIT",

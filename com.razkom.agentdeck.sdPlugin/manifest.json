@@ -4,7 +4,7 @@
   "Version": "0.1.0.0",
   "Author": "RAZKOM",
   "UUID": "com.razkom.agentdeck",
-  "Description": "A live button for every running coding agent. Claude Code sessions appear on free keys as they start, flash when they need you, and bring their terminal to the front when pressed.",
+  "Description": "A live button for every running coding agent. Claude Code, Codex, Copilot CLI and Gemini CLI sessions appear on free keys as they start, flash when they need you, and bring their terminal to the front when pressed.",
   "Category": "Agent Deck",
   "CategoryIcon": "imgs/category",
   "Icon": "imgs/plugin",
